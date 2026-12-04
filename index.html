@@ -5786,7 +5786,7 @@ function kmFakta(j,projectId){
   const f={ref:j.id, name:(jenis+' '+siapa).trim(), client_name:(j.namaKlien||'').trim(), client_wa:wa?'62'+wa:'',
     event_date:kmTgl(j.tanggalAcara), event_end:kmTgl(getJobFinishDate(j))||kmTgl(j.tanggalAcara), event_time:/^\d{2}:\d{2}$/.test(j.jamAcara||'')?j.jamAcara:'',
     dp_amount:dp, paid_full:lunas, delivered:kirim.startsWith('Sudah'), delivery_method:/Dijemput/.test(kirim)?'jemput':/Diantar/.test(kirim)?'antar':'',
-    print_done:j.prosesCetak==='Selesai', edit_done:j.prosesEdit==='Selesai', pay_manual:!!j.manualStatusPembayaranSet};
+    print_done:j.prosesCetak==='Selesai', edit_done:j.prosesEdit==='Selesai', pay_manual:!!j.manualStatusPembayaranSet, village:(typeof desaDisplay==='function'?desaDisplay(j):(j.desa||'')).trim()};
   // delivered / print_done / edit_done hanya NILAI AWAL saat proyek baru dibuat di Meja Kaone. Setelah itu Edit, Cetak, dan Antar/Jemput diatur dari Meja Kaone.
   if(lunas) f.paid_amount=Math.max(0,t.harga-dp);
   if(projectId) f.project_id=projectId;
@@ -5843,7 +5843,7 @@ async function kmKirim(j,paksa,projectId){
   if(!paksa&&kmSigNorm(j.kmSig)===sig) return false;
   if(!paksa&&kmSigNorm(j.kmErrSig)===sig&&Date.now()-(j.kmErrAt||0)<600000) return false;
   try{
-    const d=await kmCall('/jobs/sync',{method:'POST',body:f});
+    const d=await kmCall('/jobs/sync',{method:'POST',body:paksa?Object.assign({rename:true},f):f});
     j.kmPid=d.project_id; j.kmToken=d.track_token; j.kmSig=kmSigFakta(kmFakta(j)); j.kmSkip=false;
     delete j.kmErr; delete j.kmErrAt; delete j.kmErrSig; kmSimpan(j,d.stages,null);
     return true;
@@ -6984,15 +6984,18 @@ function cetakRecalc(fromVendor){
   if(fromVendor && !lines.length) return;
   const shia=(f.elements['vendor']?.value==='Shia Makeup') ? modalShiaCetak(sel,total) : null;
   const modal=shia||0;
-  const biaya=modal?0:bulatModal(total);
+  // Paket cetak Shia Makeup masuk ke Biaya Cetak (bukan Harga Paket Vendor). Harga Paket Vendor tidak diubah,
+  // kecuali isinya hasil isi-otomatis versi lama (sama dengan angka paket) -> dikosongkan agar tidak terhitung dua kali.
+  const biaya=modal?modal:bulatModal(total);
   f.elements['biayaCetak'].value=fmtRibuan(biaya);
-  if(modal && f.elements['setoranShia']) f.elements['setoranShia'].value=fmtRibuan(modal);
+  const sv=f.elements['setoranShia'];
+  if(modal && sv){ const cur=parseRibuan(sv.value); if(cur>0&&(cur===modal||cur===HARGA_CETAK.shia350||cur===HARGA_CETAK.shia400)){ sv.value=''; } }
   const ta=f.elements['deskripsiPaket'];
   const base=cetakBuangBaris(ta.value);
   ta.value=lines.length ? (base?base+'\n':'')+lines.join('\n') : base;
   ta.rows=Math.max(3,Math.min(10,ta.value.split('\n').length+1));
   const h=document.getElementById('cetakHint');
-  if(h) h.textContent = !lines.length ? '' : modal ? `Paket Shia Makeup terdeteksi: Harga Paket Vendor terisi ${fmtRp(modal)} (hitungan ${fmtRp(total)}), Biaya Cetak ${fmtRp(0)}.` : `Biaya Cetak terisi ${fmtRp(biaya)} (hitungan ${fmtRp(total)}, dibulatkan ke atas per ${fmtRp(KELIPATAN_MODAL)}).`;
+  if(h) h.textContent = !lines.length ? '' : modal ? `Paket Shia Makeup terdeteksi: Biaya Cetak terisi ${fmtRp(modal)} (hitungan ${fmtRp(total)}). Harga Paket Vendor tidak diubah.` : `Biaya Cetak terisi ${fmtRp(biaya)} (hitungan ${fmtRp(total)}, dibulatkan ke atas per ${fmtRp(KELIPATAN_MODAL)}).`;
   updateCalc();
 }
 function cetakInput(e){
